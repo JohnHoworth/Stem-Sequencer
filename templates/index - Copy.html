@@ -1,0 +1,1093 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HOLO-DAW | Temporal Audio Workstation</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;700;900&family=Rajdhani:wght@300;500;700&display=swap" rel="stylesheet">
+    
+    <!-- WaveSurfer -->
+    <script src="https://unpkg.com/wavesurfer.js@7"></script>
+    <script src="https://unpkg.com/wavesurfer.js@7/dist/plugins/regions.min.js"></script>
+
+    <style>
+        :root {
+            --neon-cyan: #00f3ff; --neon-pink: #ff00ff; --neon-red: #ff3333;
+            --neon-green: #00ff41; --neon-purple: #bc13fe; --neon-orange: #ff9d00;
+            --panel-bg: rgba(5, 10, 20, 0.90);
+        }
+
+        body {
+            margin: 0; padding: 0; background-color: #050505;
+            background-image: radial-gradient(circle at 50% 50%, #1a1a2e 0%, #000 100%), 
+                linear-gradient(0deg, transparent 24%, rgba(0, 243, 255, .03) 25%, rgba(0, 243, 255, .03) 26%, transparent 27%, transparent 74%, rgba(0, 243, 255, .03) 75%, rgba(0, 243, 255, .03) 76%, transparent 77%, transparent);
+            background-size: 100% 100%, 50px 50px;
+            font-family: 'Rajdhani', sans-serif; color: white;
+            height: 100vh; overflow: hidden; user-select: none;
+        }
+
+        .app-container { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+        .header-bar { height: 60px; border-bottom: 1px solid var(--neon-cyan); display: flex; align-items: center; justify-content: space-between; padding: 0 20px; background: rgba(0,0,0,0.9); flex-shrink: 0; }
+        
+        .main-body { display: flex; flex: 1; overflow: hidden; position: relative; min-height: 0; }
+        .sidebar { width: 200px; background: rgba(0,0,0,0.8); border-right: 1px solid var(--neon-purple); padding: 15px; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; flex-shrink: 0; }
+        
+        .main-workspace { flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 20px; padding-bottom: 250px; scrollbar-width: thin; scrollbar-color: var(--neon-cyan) #111; }
+        .main-workspace::-webkit-scrollbar { width: 8px; }
+        .main-workspace::-webkit-scrollbar-track { background: #111; }
+        .main-workspace::-webkit-scrollbar-thumb { background: var(--neon-cyan); border-radius: 4px; }
+
+        .track-panel, .synth-panel, .recorder-panel { background: var(--panel-bg); flex-shrink: 0; border: 1px solid var(--neon-purple); border-left: 4px solid var(--neon-purple); border-radius: 8px; padding: 15px; position: relative; box-shadow: 0 0 15px rgba(0,0,0,0.5); animation: slideIn 0.5s forwards; }
+        .synth-panel { border-color: var(--neon-orange); border-top: 4px solid var(--neon-orange); }
+        .recorder-panel { border-color: var(--neon-red); border-top: 4px solid var(--neon-red); }
+        
+        .track-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 5px; }
+        .stem-title { font-family: 'Orbitron'; font-size: 1.1rem; color: var(--neon-cyan); text-shadow: 0 0 5px var(--neon-cyan); }
+
+        .piano-wrapper { position: relative; height: 140px; width: 100%; max-width: 350px; margin: 10px auto; background: #222; padding: 10px; border-radius: 5px; border: 1px solid #444; display: block; z-index: 10; }
+        .white-keys-container { display: flex; justify-content: center; position: relative; z-index: 2; }
+        .white-key { width: 40px; height: 110px; background: rgba(255,255,255,0.9); border: 1px solid #000; border-radius: 0 0 5px 5px; margin-right: 2px; cursor: pointer; position: relative; z-index: 5; transition: 0.05s; }
+        .white-key.active { background: var(--neon-red) !important; box-shadow: 0 0 20px var(--neon-red) !important; }
+        .black-key { width: 30px; height: 70px; background: #000; border: 1px solid #333; border-radius: 0 0 3px 3px; position: absolute; top: 10px; cursor: pointer; z-index: 20; transition: 0.05s; }
+        .black-key.active { background: var(--neon-red) !important; box-shadow: 0 0 20px var(--neon-red) !important; }
+        .bk-1 { left: 45px; } .bk-2 { left: 87px; } .bk-3 { left: 171px; } .bk-4 { left: 213px; } .bk-5 { left: 255px; }
+
+        .fx-rack { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-end; background: rgba(255, 255, 255, 0.02); padding: 8px; border-radius: 5px; margin-bottom: 10px; border: 1px solid rgba(188, 19, 254, 0.3); }
+        .fx-module { display: flex; flex-direction: column; align-items: center; }
+        .fx-label { font-size: 0.6rem; color: #888; margin-bottom: 4px; font-family: 'Rajdhani'; font-weight: bold; }
+        .knob-container { width: 35px; height: 35px; position: relative; cursor: ns-resize; }
+        .knob-svg { width: 100%; height: 100%; pointer-events: none; }
+        .knob-circle { fill: none; stroke: #333; stroke-width: 4; }
+        .knob-value { fill: none; stroke: var(--neon-cyan); stroke-width: 4; stroke-linecap: round; transform-origin: center; transform: rotate(-90deg); }
+        .knob-text { position: absolute; width: 100%; text-align: center; top: 11px; font-size: 0.5rem; pointer-events: none; color: white; }
+        .synth-controls { display: flex; gap: 20px; flex-wrap: wrap; margin-bottom: 15px; }
+        .sc-select { background: black; color: var(--neon-cyan); border: 1px solid #444; font-size: 0.6rem; width: 60px; margin-top: 2px; font-family: 'Orbitron'; }
+
+        .neon-btn { border: 1px solid var(--neon-cyan); color: var(--neon-cyan); padding: 8px 15px; background: transparent; font-family: 'Orbitron'; cursor: pointer; }
+        .neon-btn.active-arp { background: var(--neon-red); color: black; border-color: var(--neon-red); box-shadow: 0 0 10px var(--neon-red); animation: pulse 1s infinite; }
+        .upload-btn { border: 1px solid var(--neon-purple); color: var(--neon-purple); padding: 10px 20px; background: transparent; font-family: 'Orbitron'; cursor: pointer; }
+        .rec-btn { border: 1px solid var(--neon-red); color: var(--neon-red); padding: 10px; background: transparent; font-family: 'Orbitron'; cursor: pointer; font-weight: bold; width: 100%; }
+        .rec-btn.recording { background: var(--neon-red); color: black; animation: pulse 1s infinite; }
+        
+        .waveform-container { height: 80px; width: 100%; border: 1px solid rgba(0,243,255,0.2); background: rgba(0,0,0,0.5); margin-bottom: 10px; position: relative; }
+        .loop-timer { position: absolute; top: 0; background: var(--neon-orange); color: black; font-size: 0.7rem; padding: 2px 5px; font-family: 'Orbitron'; pointer-events: none; z-index: 100; display: none; border-bottom-right-radius: 5px; }
+        
+        .sequencer-stack { display: flex; flex-direction: column; gap: 5px; }
+        .layer-row { display: flex; align-items: center; gap: 10px; margin-bottom: 5px; border-bottom: 1px dashed #333; padding-bottom: 5px; }
+        .layer-info { width: 60px; font-size: 0.6rem; color: #888; font-family: 'Courier New'; text-align: right; }
+        .seq-row { display: grid; grid-template-columns: repeat(16, 1fr); gap: 2px; background: black; padding: 5px; border: 1px solid #333; border-radius: 4px; flex-grow: 1; }
+        .step { height: 25px; background: #222; border: 1px solid #444; cursor: pointer; transition: 0.1s; }
+        .step.filled { background: rgba(0, 243, 255, 0.4); border-color: var(--neon-cyan); }
+        .step.playing { background: white !important; box-shadow: 0 0 10px white; }
+        .step.selected-edit { border: 2px solid var(--neon-red); background: rgba(255,0,0,0.2); }
+        .step.preview-span { box-shadow: inset 0 0 0 2px var(--neon-orange); z-index: 10; background: rgba(255, 157, 0, 0.2); }
+
+        .ctrl-btn { font-family: 'Orbitron'; font-size: 0.7rem; background: transparent; border: 1px solid #555; color: #aaa; padding: 5px 10px; cursor: pointer; }
+        .ctrl-btn:hover { border-color: white; color: white; }
+        .ctrl-btn.active-play { border-color: var(--neon-cyan); background: var(--neon-cyan); color: black; }
+        .ctrl-btn.active-loop { border-color: var(--neon-orange); color: var(--neon-orange); }
+        .ctrl-btn.active-mute { border-color: var(--neon-red); background: rgba(255, 0, 0, 0.2); }
+        .ctrl-btn.active-solo { border-color: var(--neon-green); background: rgba(0, 255, 0, 0.2); }
+        
+        .add-layer-btn { font-size: 0.8rem; background: var(--neon-green); color: black; border: none; cursor: pointer; padding: 2px 6px; font-weight: bold; border-radius: 3px; }
+        .edit-mode-btn { width: 100%; border: 1px solid #555; color: #777; background: transparent; padding: 5px; font-family: 'Orbitron'; font-size: 0.7rem; cursor: pointer; margin-top: 5px; }
+        .edit-mode-btn.active { border-color: var(--neon-red); color: var(--neon-red); box-shadow: inset 0 0 10px rgba(255,0,0,0.2); }
+        
+        .sidebar-header { font-family: 'Orbitron'; font-size: 0.8rem; color: gray; margin-bottom: 10px; text-align: center; border-bottom: 1px solid #333; padding-bottom: 5px; }
+        .toggle-btn { background: transparent; border: 1px solid #555; color: #777; font-family: 'Orbitron'; font-size: 0.7rem; padding: 10px; cursor: pointer; text-align: left; transition: 0.2s; display: flex; align-items: center; gap: 10px; width: 100%; }
+        .toggle-btn.active { background: rgba(0, 243, 255, 0.1); border-color: var(--neon-cyan); color: var(--neon-cyan); box-shadow: 0 0 10px rgba(0, 243, 255, 0.2); }
+        .indicator { width: 8px; height: 8px; border-radius: 50%; background: #333; }
+        .toggle-btn.active .indicator { background: var(--neon-green); box-shadow: 0 0 5px var(--neon-green); }
+
+        .hidden-panel { display: none !important; }
+        .progress-wrapper { display: none; flex-direction: column; width: 200px; margin-right: 20px; }
+        .progress-bar-bg { width: 100%; height: 6px; background: #222; border: 1px solid var(--neon-green); }
+        .progress-fill { height: 100%; width: 0%; background: var(--neon-green); transition: width 0.2s; box-shadow: 0 0 5px var(--neon-green); }
+        .progress-text { font-family: 'Orbitron'; font-size: 0.6rem; color: var(--neon-green); text-align: center; margin-top: 2px; }
+
+        .master-mixer { position: fixed; bottom: 0; left: 0; width: 100%; height: 220px; background: rgba(5, 5, 10, 0.98); border-top: 2px solid var(--neon-green); z-index: 100; display: grid; grid-template-columns: 250px 1fr 200px; box-shadow: 0 -10px 50px rgba(0,0,0,0.9); }
+        .mixer-controls { padding: 20px; display: flex; flex-direction: column; gap: 10px; border-right: 1px solid #333; }
+        .timeline-vis { position: relative; background: #000; overflow: hidden; border-right: 1px solid #333; }
+        #visCanvas { width: 100%; height: 100%; }
+        .master-meters { padding: 10px; display: flex; gap: 8px; align-items: flex-end; justify-content: center; }
+        .meter-col { width: 15px; height: 100%; background: #222; position: relative; }
+        .meter-val { position: absolute; bottom: 0; left: 0; width: 100%; background: linear-gradient(to top, var(--neon-green), yellow, red); transition: height 0.05s; }
+        .info-display { font-family: 'Courier New'; font-size: 0.8rem; color: var(--neon-orange); background: rgba(0,0,0,0.5); padding: 2px 6px; border: 1px solid #333; min-width: 80px; text-align: center; }
+
+        /* RECORDER UI */
+        .timeline-container { position: relative; height: 120px; background: #000; border: 1px solid var(--neon-red); overflow: hidden; margin-top:10px; }
+        #rulerCanvas { position: absolute; top: 0; left: 0; width: 100%; height: 20px; background: rgba(255,255,255,0.05); z-index: 2; border-bottom: 1px solid #333; }
+        #timelineCanvas { position: absolute; top: 20px; left: 0; width: 100%; height: 100px; z-index: 1; }
+
+        @keyframes slideIn { from { opacity:0; transform:translateY(20px); } to { opacity:1; transform:translateY(0); } }
+        @keyframes pulse { 0% { box-shadow: 0 0 5px var(--neon-red); } 50% { box-shadow: 0 0 20px var(--neon-red); } 100% { box-shadow: 0 0 5px var(--neon-red); } }
+        /* Wave Region Styles */
+        ::part(region) { border: 1px solid var(--neon-cyan); background: rgba(0, 243, 255, 0.1); transition: background-color 0.1s; }
+        ::part(region-handle) { background: var(--neon-pink); width: 3px !important; }
+    </style>
+</head>
+<body tabindex="0">
+
+    <div class="app-container">
+        <!-- HEADER -->
+        <div class="header-bar">
+            <h2 style="font-family:'Orbitron'; color:white;">HOLO-DAW <span style="font-size:0.5em; color:var(--neon-green)">ULTRA</span></h2>
+            <div style="display:flex; gap:15px; align-items:center;">
+                <div id="progressWrapper" class="progress-wrapper">
+                    <div class="progress-bar-bg"><div id="progressBar" class="progress-fill"></div></div>
+                    <div id="progressText" class="progress-text">PROCESSING...</div>
+                </div>
+                <input type="file" id="fileInput" style="display:none" accept=".mp3,.wav,.mp4,.m4a,.flac" onchange="window.handleUpload()">
+                <button class="upload-btn" onclick="document.getElementById('fileInput').click()">[+] IMPORT MEDIA</button>
+                <div id="statusText" style="font-size:0.8rem; color:gray">NO PROJECT LOADED</div>
+            </div>
+        </div>
+
+        <div class="main-body">
+            <!-- SIDEBAR -->
+            <div class="sidebar" id="sidebar">
+                <div class="sidebar-header">-- MODULES --</div>
+                <button id="btn-recorder-toggle" class="toggle-btn" onclick="togglePanel('recorder', this)">
+                     <div class="indicator"></div> LOOP RECORDER
+                </button>
+                <button id="btn-synth-toggle" class="toggle-btn" onclick="togglePanel('synth', this)">
+                    <div class="indicator"></div> POLY SYNTH
+                </button>
+            </div>
+
+            <!-- MAIN WORKSPACE -->
+            <div class="main-workspace">
+                <!-- NEW RECORDER PANEL -->
+                <div id="recorder-panel-wrapper" class="recorder-panel hidden-panel">
+                    <div style="display:flex; justify-content:space-between; border-bottom:1px solid var(--neon-red); margin-bottom:10px;">
+                        <span style="font-family:'Orbitron'; color:var(--neon-red);">REAL-TIME TIMELINE</span>
+                        <div style="display:flex; gap:10px;">
+                            <button class="neon-btn" onclick="window.timelineRecorder.clear()">CLEAR</button>
+                            <button class="neon-btn" id="tlPlayBtn" onclick="window.timelineRecorder.play()">PLAY</button>
+                            <button class="rec-btn" id="tlRecBtn" onclick="window.timelineRecorder.toggleRecord()" style="padding:2px 10px; width:auto;">[O] REC</button>
+                        </div>
+                    </div>
+                    <div class="timeline-container">
+                        <canvas id="rulerCanvas" width="800" height="20"></canvas>
+                        <canvas id="timelineCanvas" width="800" height="100"></canvas>
+                    </div>
+                </div>
+
+                <div id="tracksArea"></div>
+                
+                <!-- POLY SYNTH PANEL -->
+                <div id="synth-panel-wrapper" class="synth-panel hidden-panel">
+                    <div style="display:flex; justify-content:space-between; border-bottom:1px solid var(--neon-orange); margin-bottom:10px;">
+                        <span style="font-family:'Orbitron'; color:var(--neon-orange);">HOLO-SYNTH V1</span>
+                        <div style="display:flex; gap:10px; align-items:center;">
+                            <button class="neon-btn" style="border-color:var(--neon-orange); font-size:0.7rem; padding:4px 10px;" onclick="window.synth.toggleSourceLoop()">LOOP SRC</button>
+                            <span style="font-size:0.7rem">OCTAVE:</span>
+                            <button class="neon-btn" style="border-color:var(--neon-orange); color:var(--neon-orange); padding:2px 8px;" onclick="window.synth.shiftOctave(-1)">-</button>
+                            <span id="octaveDisplay" style="font-family:'Orbitron'">0</span>
+                            <button class="neon-btn" style="border-color:var(--neon-orange); color:var(--neon-orange); padding:2px 8px;" onclick="window.synth.shiftOctave(1)">+</button>
+                        </div>
+                    </div>
+
+                    <div class="synth-controls">
+                        <!-- OSC -->
+                        <div class="fx-module" style="border:1px solid #444; padding:5px; border-radius:4px;">
+                            <div class="fx-label" style="color:white">SOURCE</div>
+                            <select id="synthSource" class="sc-select" style="width:80px; color:var(--neon-orange); border-color:var(--neon-orange)">
+                                <option value="sine">SINE</option>
+                                <option value="square">SQUARE</option>
+                                <option value="sawtooth">SAW</option>
+                                <option value="triangle">TRI</option>
+                            </select>
+                        </div>
+
+                        <div class="fx-module" style="border:1px solid #444; padding:5px; border-radius:4px;">
+                            <div class="fx-label" style="color:white">MODE</div>
+                            <select id="synthMode" class="sc-select" style="width:60px; color:var(--neon-cyan);">
+                                <option value="sub">SUB</option><option value="fm">FM</option><option value="cmb">CMB</option>
+                            </select>
+                        </div>
+
+                        <!-- ARPEGGIATOR -->
+                        <div class="fx-rack" style="border-color:var(--neon-red);">
+                            <div class="fx-label" style="width:100%; text-align:center; color:var(--neon-red)">ARPEGGIATOR</div>
+                            <button id="arpBtn" class="neon-btn" style="width:100%; font-size:0.6rem; padding:5px; margin-bottom:5px;" onclick="window.synth.toggleArp()">ARP OFF</button>
+                            <div class="fx-module"><div class="fx-label">RATE</div><select id="arpRate" class="sc-select" style="width:50px;"><option value="4">1/4</option><option value="8" selected>1/8</option><option value="16">1/16</option><option value="32">1/32</option></select></div>
+                            <div class="fx-module"><div class="fx-label">RNG</div><div class="knob-container" data-target="synth" data-param="arpOct" data-min="1" data-max="3" data-val="1"></div></div>
+                        </div>
+
+                        <div class="fx-rack" style="border-color:var(--neon-orange);">
+                            <div class="fx-module"><div class="fx-label">GAIN</div><div class="knob-container" data-target="synth" data-param="gain" data-min="0" data-max="2" data-val="0.5"></div></div>
+                            <div class="fx-module"><div class="fx-label">PITCH</div><div class="knob-container" data-target="synth" data-param="pitch" data-min="-12" data-max="12" data-val="0"></div></div>
+                        </div>
+
+                        <!-- ADSR -->
+                        <div class="fx-rack" style="border-color:var(--neon-orange);">
+                            <div class="fx-label" style="width:100%; text-align:center; color:var(--neon-orange)">ENVELOPE</div>
+                            <canvas id="adsrCanvas" width="80" height="50" style="background:rgba(0,0,0,0.5); border:1px solid var(--neon-orange); border-radius:4px; margin-right:10px;"></canvas>
+                            <div class="fx-module"><div class="fx-label">ATK</div><div class="knob-container" data-target="synth" data-param="atk" data-min="0" data-max="2" data-val="0.1"></div></div>
+                            <div class="fx-module"><div class="fx-label">DEC</div><div class="knob-container" data-target="synth" data-param="dec" data-min="0" data-max="2" data-val="0.3"></div></div>
+                            <div class="fx-module"><div class="fx-label">SUS</div><div class="knob-container" data-target="synth" data-param="sus" data-min="0" data-max="1" data-val="0.5"></div></div>
+                            <div class="fx-module"><div class="fx-label">REL</div><div class="knob-container" data-target="synth" data-param="rel" data-min="0" data-max="3" data-val="0.5"></div></div>
+                        </div>
+
+                        <!-- FILTER -->
+                        <div class="fx-rack" style="border-color:var(--neon-cyan);">
+                            <div class="fx-label" style="width:100%; text-align:center; color:var(--neon-cyan)">FILTER</div>
+                            <div class="fx-module"><div class="fx-label">CUTOFF</div><div class="knob-container" data-target="synth" data-param="cutoff" data-min="100" data-max="10000" data-val="5000"></div></div>
+                            <div class="fx-module"><div class="fx-label">RES</div><div class="knob-container" data-target="synth" data-param="res" data-min="0" data-max="20" data-val="0"></div></div>
+                        </div>
+
+                        <!-- LFO -->
+                        <div class="fx-rack" style="border-color:var(--neon-pink);">
+                            <div class="fx-label" style="width:100%; text-align:center; color:var(--neon-pink)">LFO</div>
+                            <div class="fx-module"><div class="fx-label">TARGET</div><select id="lfoTarget" class="sc-select" style="width:60px;"><option value="filter">FILT</option><option value="pitch">PITCH</option><option value="volume">VOL</option></select></div>
+                            <div class="fx-module"><div class="fx-label">RATE</div><div class="knob-container" data-target="synth" data-param="lfoRate" data-min="0.1" data-max="20" data-val="1"></div></div>
+                            <div class="fx-module"><div class="fx-label">DEPTH</div><div class="knob-container" data-target="synth" data-param="lfoDepth" data-min="0" data-max="1000" data-val="0"></div></div>
+                        </div>
+
+                        <!-- FX -->
+                        <div class="fx-rack" style="border-color:var(--neon-green);">
+                            <div class="fx-label" style="width:100%; text-align:center; color:var(--neon-green)">FX</div>
+                            <div class="fx-module"><div class="fx-label">DLY TIME</div><div class="knob-container" data-target="synth" data-param="dlyTime" data-min="0" data-max="1" data-val="0.3"></div></div>
+                            <div class="fx-module"><div class="fx-label">DLY MIX</div><div class="knob-container" data-target="synth" data-param="dlyMix" data-min="0" data-max="1" data-val="0"></div></div>
+                            <div class="fx-module"><div class="fx-label">SC THRESH</div><div class="knob-container" data-target="synth" data-param="scThresh" data-min="-60" data-max="0" data-val="-60"></div></div>
+                            <div class="fx-module"><div class="fx-label">SC SRC</div><select id="synthSidechain" class="sc-select"><option value="">NONE</option></select></div>
+                        </div>
+                        
+                         <!-- FM -->
+                        <div class="fx-rack" style="border-color:var(--neon-purple);">
+                            <div class="fx-label" style="width:100%; text-align:center; color:var(--neon-purple)">FM ENGINE</div>
+                            <div class="fx-module"><div class="fx-label">FM AMT</div><div class="knob-container" data-target="synth" data-param="fmAmount" data-min="0" data-max="1000" data-val="0"></div></div>
+                            <div class="fx-module"><div class="fx-label">FM HARM</div><div class="knob-container" data-target="synth" data-param="fmHarmonic" data-min="0.5" data-max="8" data-val="2"></div></div>
+                        </div>
+                    </div>
+
+                    <div class="piano-wrapper">
+                        <div class="black-key bk-1" data-note="C#" data-key="s"></div>
+                        <div class="black-key bk-2" data-note="D#" data-key="d"></div>
+                        <div class="black-key bk-3" data-note="F#" data-key="g"></div>
+                        <div class="black-key bk-4" data-note="G#" data-key="h"></div>
+                        <div class="black-key bk-5" data-note="A#" data-key="j"></div>
+                        <div class="white-keys-container">
+                            <div class="white-key" data-note="C" data-key="z"></div>
+                            <div class="white-key" data-note="D" data-key="x"></div>
+                            <div class="white-key" data-note="E" data-key="c"></div>
+                            <div class="white-key" data-note="F" data-key="v"></div>
+                            <div class="white-key" data-note="G" data-key="b"></div>
+                            <div class="white-key" data-note="A" data-key="n"></div>
+                            <div class="white-key" data-note="B" data-key="m"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="master-mixer">
+            <div class="mixer-controls">
+                <div style="color:var(--neon-green); font-family:'Orbitron'; font-size:0.8rem;">MASTER CONTROL</div>
+                <div style="display:flex; gap:5px;">
+                    <button class="neon-btn" id="masterPlayBtn" onclick="toggleMasterPlay()">▶ PLAY ALL</button>
+                    <button class="neon-btn" onclick="stopAll()">■</button>
+                </div>
+                <div style="display:flex; align-items:center; gap:10px; margin-top:5px;">
+                    <span style="font-size:0.7rem">BPM:</span>
+                    <input type="number" id="bpmInput" value="120" onchange="updateBPM()" style="width:50px; background:black; color:white; border:1px solid #555; text-align:center;">
+                </div>
+                <button class="rec-btn" id="mixdownBtn" onclick="toggleMixdown()">● REC MIXDOWN</button>
+                <div id="recTimer" style="font-family:'Courier New'; text-align:center; color:white; margin-top:5px;">00:00:00</div>
+            </div>
+            <div class="timeline-vis"><canvas id="visCanvas"></canvas></div>
+            <div class="master-meters" id="meterContainer"></div>
+        </div>
+    </div>
+
+    <script>
+        let audioCtx, masterGain, analyser, mediaRecorder, recordedChunks = [];
+        let tracks = {}; 
+        let isPlaying = false, isRecording = false, sequencerInterval;
+        let current16thStep = 0, bpm = 120, soloedTracks = new Set();
+        window.synth = null;
+        window.timelineRecorder = null; 
+
+        function createImpulse(ctx) {
+            const b = ctx.createBuffer(2, ctx.sampleRate*2, ctx.sampleRate);
+            for(let c=0;c<2;c++) for(let i=0;i<b.length;i++) b.getChannelData(c)[i] = (Math.random()*2-1)*Math.pow(1-i/b.length, 3);
+            return b;
+        }
+
+        function ensureAudioContext() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                masterGain = audioCtx.createGain();
+                analyser = audioCtx.createAnalyser(); analyser.fftSize = 64; 
+                masterGain.connect(analyser); analyser.connect(audioCtx.destination);
+                drawLCDVisualizer();
+                window.synth = new Polysynth();
+                window.timelineRecorder = new TimelineRecorder(); 
+            }
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+        }
+
+        // --- NEW: TIMELINE RECORDER CLASS ---
+        class TimelineRecorder {
+            constructor() {
+                this.isRecording = false;
+                this.chunks = [];
+                this.recorder = null;
+                this.streamNode = null;
+                this.canvas = document.getElementById('timelineCanvas');
+                this.ruler = document.getElementById('rulerCanvas');
+                this.ctx = this.canvas.getContext('2d');
+                this.rulerCtx = this.ruler.getContext('2d');
+                this.startTime = 0;
+                this.drawInterval = null;
+                this.waveformPoints = [];
+                this.recBtn = document.getElementById('tlRecBtn');
+                this.playBtn = document.getElementById('tlPlayBtn');
+                this.recordedBlob = null;
+                this.playbackAudio = null;
+                this.drawRuler();
+            }
+
+            drawRuler() {
+                const w = this.ruler.width;
+                const h = this.ruler.height;
+                this.rulerCtx.clearRect(0,0,w,h);
+                this.rulerCtx.fillStyle = '#aaa';
+                this.rulerCtx.font = '10px sans-serif';
+                for(let i=0; i<w; i+=50) { 
+                   this.rulerCtx.fillRect(i, h-5, 1, 5);
+                   this.rulerCtx.fillText(i/50 + 's', i+2, h-8);
+                }
+            }
+
+            toggleRecord() {
+                this.isRecording = !this.isRecording;
+                if(this.isRecording) {
+                    this.recBtn.classList.add('recording');
+                    this.recBtn.innerText = "REC ON";
+                    this.startRecording();
+                } else {
+                    this.recBtn.classList.remove('recording');
+                    this.recBtn.innerText = "[O] REC";
+                    this.stopRecording();
+                }
+            }
+
+            startRecording() {
+                this.chunks = [];
+                this.waveformPoints = [];
+                this.startTime = audioCtx.currentTime;
+                this.streamNode = audioCtx.createMediaStreamDestination();
+                masterGain.connect(this.streamNode);
+                
+                this.recorder = new MediaRecorder(this.streamNode.stream);
+                this.recorder.ondataavailable = e => this.chunks.push(e.data);
+                this.recorder.onstop = () => {
+                    this.recordedBlob = new Blob(this.chunks, {'type' : 'audio/wav; codecs=MS_PCM'});
+                };
+                this.recorder.start();
+                this.drawLoop();
+            }
+
+            stopRecording() {
+                if(this.recorder) this.recorder.stop();
+                cancelAnimationFrame(this.drawInterval);
+            }
+
+            play() {
+                if(!this.recordedBlob) return alert("No recording found!");
+                
+                // Stop prev playback
+                if(this.playbackAudio) {
+                   this.playbackAudio.pause();
+                   this.playbackAudio = null;
+                }
+
+                const url = URL.createObjectURL(this.recordedBlob);
+                this.playbackAudio = new Audio(url);
+                
+                // Setup visual playback loop
+                const animatePlayhead = () => {
+                    if(!this.playbackAudio || this.playbackAudio.paused) return;
+                    this.drawWaveform(); // Draw static background
+                    
+                    // Draw Playhead
+                    const pct = this.playbackAudio.currentTime / this.playbackAudio.duration;
+                    const x = pct * this.canvas.width;
+                    this.ctx.beginPath();
+                    this.ctx.strokeStyle = '#fff';
+                    this.ctx.lineWidth = 2;
+                    this.ctx.moveTo(x, 0);
+                    this.ctx.lineTo(x, this.canvas.height);
+                    this.ctx.stroke();
+                    
+                    requestAnimationFrame(animatePlayhead);
+                };
+
+                this.playbackAudio.play();
+                animatePlayhead();
+            }
+
+            clear() {
+                this.recordedBlob = null;
+                if(this.playbackAudio) this.playbackAudio.pause();
+                this.ctx.clearRect(0,0,this.canvas.width, this.canvas.height);
+                this.waveformPoints = [];
+            }
+
+            drawLoop() {
+                if(!this.isRecording) return;
+                this.drawInterval = requestAnimationFrame(() => this.drawLoop());
+                
+                const data = new Uint8Array(analyser.frequencyBinCount);
+                analyser.getByteTimeDomainData(data);
+                
+                let sum = 0;
+                for(let i=0; i<data.length; i++) sum += Math.abs(data[i] - 128);
+                const avg = sum / data.length;
+                this.waveformPoints.push(avg);
+                this.drawWaveform();
+            }
+            
+            drawWaveform() {
+                this.ctx.clearRect(0,0,this.canvas.width, this.canvas.height);
+                this.ctx.beginPath();
+                this.ctx.strokeStyle = '#ff0033'; 
+                this.ctx.lineWidth = 2;
+                
+                // Scale fit
+                const step = Math.max(1, this.waveformPoints.length / this.canvas.width);
+                
+                for(let i=0; i<this.canvas.width; i++) {
+                     // If recording, we draw tail, if playing we scale whole array
+                     let val;
+                     if(this.isRecording) {
+                         const idx = this.waveformPoints.length - (this.canvas.width - i);
+                         val = (idx >= 0) ? this.waveformPoints[idx] : 0;
+                     } else {
+                         // Playback scale mode
+                         const idx = Math.floor(i * step);
+                         val = (idx < this.waveformPoints.length) ? this.waveformPoints[idx] : 0;
+                     }
+                     
+                     const y = this.canvas.height/2;
+                     const h = val * 3; 
+                     this.ctx.moveTo(i, y - h);
+                     this.ctx.lineTo(i, y + h);
+                }
+                this.ctx.stroke();
+            }
+        }
+
+        // --- SYNTH ENGINE (UNCHANGED) ---
+        class SynthVoice {
+            constructor(ctx, dest, settings, freq) {
+                this.ctx = ctx; this.settings = settings;
+                this.vca = ctx.createGain(); this.vca.gain.value = 0;
+                this.filter = ctx.createBiquadFilter(); this.filter.type = 'lowpass'; this.filter.Q.value = settings.res;
+                this.lfo = ctx.createOscillator(); this.lfoGain = ctx.createGain();
+                this.fmOsc = ctx.createOscillator(); this.fmGain = ctx.createGain();
+                
+                const finalFreq = freq * Math.pow(2, settings.pitch / 12);
+                
+                if(['sine','square','sawtooth','triangle'].includes(settings.source)) {
+                    this.src = ctx.createOscillator(); 
+                    this.src.type = settings.source; 
+                    this.src.frequency.value = finalFreq;
+                    if (settings.mode === 'fm' || settings.mode === 'cmb') {
+                        this.fmOsc.frequency.value = finalFreq * settings.fmHarmonic;
+                        this.fmGain.gain.value = settings.fmAmount;
+                        this.fmOsc.connect(this.fmGain); this.fmGain.connect(this.src.frequency);
+                        this.fmOsc.start(ctx.currentTime);
+                    }
+                } else {
+                    if(tracks[settings.source] && tracks[settings.source].ws) {
+                        const buffer = tracks[settings.source].ws.getDecodedData();
+                        if(buffer) {
+                            this.src = ctx.createBufferSource(); this.src.buffer = buffer;
+                            const rate = finalFreq / 261.63; this.src.playbackRate.value = rate; this.src.loop = true;
+                            if(tracks[settings.source].layers.length > 0) {
+                                const reg = tracks[settings.source].layers[0].region;
+                                this.src.loopStart = reg.start; this.src.loopEnd = reg.end;
+                            } else { this.src.loopStart = 0; this.src.loopEnd = buffer.duration; }
+                            if (settings.mode === 'fm' || settings.mode === 'cmb') {
+                                this.fmOsc.frequency.value = finalFreq * settings.fmHarmonic;
+                                this.fmGain.gain.value = settings.fmAmount;
+                                this.fmOsc.connect(this.fmGain); this.fmGain.connect(this.src.playbackRate);
+                                this.fmOsc.start(ctx.currentTime);
+                            }
+                        }
+                    }
+                }
+
+                if(!this.src) return;
+                
+                this.lfo.frequency.value = settings.lfoRate;
+                if (settings.lfoTarget === 'filter') {
+                    this.lfoGain.gain.value = settings.lfoDepth; this.lfo.connect(this.lfoGain); this.lfoGain.connect(this.filter.frequency);
+                } else if (settings.lfoTarget === 'pitch') {
+                    this.lfoGain.gain.value = settings.lfoDepth; this.lfo.connect(this.lfoGain); if(this.src.detune) this.lfoGain.connect(this.src.detune);
+                } else if (settings.lfoTarget === 'volume') {
+                    this.lfoGain.gain.value = settings.lfoDepth / 1000; this.lfo.connect(this.lfoGain); this.lfoGain.connect(this.vca.gain);
+                }
+
+                this.src.connect(this.filter); this.filter.connect(this.vca); this.vca.connect(dest);
+                
+                const now = ctx.currentTime;
+                const atk = settings.atk, dec = settings.dec, sus = settings.sus;
+                this.vca.gain.cancelScheduledValues(now); this.vca.gain.setValueAtTime(0, now);
+                this.vca.gain.linearRampToValueAtTime(1, now + atk); this.vca.gain.linearRampToValueAtTime(sus, now + atk + dec);
+                this.filter.frequency.setValueAtTime(settings.cutoff, now);
+                this.src.start(now, this.src.loopStart || 0); this.lfo.start(now);
+            }
+
+            release() {
+                if(!this.src) return;
+                const now = this.ctx.currentTime; const rel = this.settings.rel;
+                this.vca.gain.cancelScheduledValues(now); this.vca.gain.setValueAtTime(this.vca.gain.value, now);
+                this.vca.gain.exponentialRampToValueAtTime(0.001, now + rel);
+                this.src.stop(now + rel); this.lfo.stop(now + rel);
+                if(this.fmOsc) this.fmOsc.stop(now + rel);
+                setTimeout(() => { this.src.disconnect(); this.vca.disconnect(); }, rel * 1000 + 100);
+            }
+        }
+
+        class Polysynth {
+            constructor() {
+                this.voices = {}; this.octave = 0;
+                this.settings = { 
+                    source: 'sawtooth', mode: 'sub', fmAmount: 0, fmHarmonic: 2,
+                    atk: 0.1, dec: 0.3, sus: 0.5, rel: 0.5, 
+                    cutoff: 5000, res: 0, lfoRate: 1, lfoDepth: 0, 
+                    dlyTime: 0.3, dlyMix: 0, scThresh: -60, scSource: '',
+                    gain: 0.5, pitch: 0, lfoTarget: 'filter', arpOct: 1 
+                };
+                this.arp = { active: false, notes: [], heldKeys: new Set(), timer: null, step: 0 };
+                this.input = audioCtx.createGain();
+                this.delay = audioCtx.createDelay(1.0); this.delayFeed = audioCtx.createGain(); this.delayFeed.gain.value = 0.4; this.delayWet = audioCtx.createGain();
+                this.compressor = audioCtx.createDynamicsCompressor();
+                this.input.connect(this.compressor); this.compressor.connect(masterGain);
+                this.input.connect(this.delay); this.delay.connect(this.delayFeed); this.delayFeed.connect(this.delay); this.delay.connect(this.delayWet); this.delayWet.connect(masterGain);
+                this.bindControls(); this.bindKeys(); this.drawADSR();
+            }
+
+            handleInputDown(key, freq) {
+                ensureAudioContext();
+                if(this.arp.active) {
+                    if(!this.arp.heldKeys.has(key)) {
+                        this.arp.heldKeys.add(key);
+                        this.arp.notes.push({ key: key, freq: freq });
+                        this.arp.notes.sort((a,b) => a.freq - b.freq);
+                        if(!this.arp.timer) this.startArp();
+                        const el = document.querySelector(`.white-key[data-key="${key}"], .black-key[data-key="${key}"]`);
+                        if(el) el.classList.add('active');
+                    }
+                } else {
+                    this.noteOn(key, freq);
+                    const el = document.querySelector(`.white-key[data-key="${key}"], .black-key[data-key="${key}"]`);
+                    if(el) el.classList.add('active');
+                }
+            }
+
+            handleInputUp(key) {
+                if(this.arp.active) { /* Latch */ } else { 
+                    this.noteOff(key);
+                    const el = document.querySelector(`.white-key[data-key="${key}"], .black-key[data-key="${key}"]`);
+                    if(el) el.classList.remove('active');
+                }
+            }
+
+            noteOn(note, freq) {
+                if(this.voices[note]) this.voices[note].release();
+                const octMult = Math.pow(2, this.octave);
+                this.voices[note] = new SynthVoice(audioCtx, this.input, this.settings, freq * octMult);
+            }
+
+            noteOff(note) { 
+                if(this.voices[note]) { this.voices[note].release(); delete this.voices[note]; } 
+                const el = document.querySelector(`.white-key[data-key="${note}"], .black-key[data-key="${note}"]`);
+                if(el) el.classList.remove('active');
+            }
+            toggleArp() {
+                this.arp.active = !this.arp.active;
+                const btn = document.getElementById('arpBtn');
+                if(this.arp.active) { btn.classList.add('active-arp'); btn.innerText = "ARP ON (LATCH)"; } 
+                else { btn.classList.remove('active-arp'); btn.innerText = "ARP OFF"; this.stopArp(); }
+            }
+            startArp() { this.arp.step = 0; this.arpTick(); }
+            stopArp() { clearTimeout(this.arp.timer); this.arp.timer = null; this.arp.notes = []; this.arp.heldKeys.clear(); document.querySelectorAll('.white-key.active, .black-key.active').forEach(el => el.classList.remove('active')); }
+            arpTick() {
+                if(!this.arp.active || this.arp.notes.length === 0) { this.arp.timer = null; return; }
+                const rateDiv = parseInt(document.getElementById('arpRate').value);
+                const interval = (60 / bpm) * (4 / rateDiv) * 1000;
+                const totalNotes = this.arp.notes.length; const range = this.settings.arpOct;
+                const noteIdx = this.arp.step % totalNotes; const octIdx = Math.floor(this.arp.step / totalNotes) % range;
+                const baseNote = this.arp.notes[noteIdx]; const freq = baseNote.freq * Math.pow(2, octIdx);
+                const uniqueKey = `arp_${Date.now()}`;
+                this.noteOn(uniqueKey, freq); setTimeout(() => this.noteOff(uniqueKey), interval * 0.8);
+                this.arp.step++; this.arp.timer = setTimeout(() => this.arpTick(), interval);
+            }
+            toggleSourceLoop() { const srcName = this.settings.source; if(tracks[srcName]) { tracks[srcName].toggleLoop(); } }
+            shiftOctave(dir) { this.octave = Math.max(-3, Math.min(3, this.octave + dir)); document.getElementById('octaveDisplay').innerText = this.octave; }
+            updateParams() { 
+                this.input.gain.setTargetAtTime(this.settings.gain, audioCtx.currentTime, 0.05);
+                this.delay.delayTime.value = this.settings.dlyTime; this.delayWet.gain.value = this.settings.dlyMix; this.compressor.threshold.value = this.settings.scThresh;
+                Object.values(this.voices).forEach(v => {
+                    if(v.filter) { v.filter.frequency.setValueAtTime(this.settings.cutoff, audioCtx.currentTime); v.filter.Q.setValueAtTime(this.settings.res, audioCtx.currentTime); }
+                    if(v.lfo) v.lfo.frequency.setValueAtTime(this.settings.lfoRate, audioCtx.currentTime);
+                    if(v.lfoGain) v.lfoGain.gain.setValueAtTime(this.settings.lfoDepth, audioCtx.currentTime);
+                    if(v.fmOsc) {
+                        const finalFreq = v.src.frequency.value;
+                        v.fmOsc.frequency.setValueAtTime(finalFreq * this.settings.fmHarmonic, audioCtx.currentTime);
+                        v.fmGain.gain.setValueAtTime(this.settings.fmAmount, audioCtx.currentTime);
+                    }
+                    if(v.src && v.src.detune) v.src.detune.setValueAtTime(this.settings.pitch * 100, audioCtx.currentTime);
+                });
+            }
+            processSidechain() {
+                if(this.settings.scSource && tracks[this.settings.scSource]) {
+                    const src = tracks[this.settings.scSource]; src.scAnalyser.getByteFrequencyData(src.scData);
+                    const avg = src.scData.reduce((a,b)=>a+b)/src.scData.length;
+                    const duck = 1 - (Math.max(0, avg - 20) / 255); this.input.gain.setTargetAtTime(duck * this.settings.gain, audioCtx.currentTime, 0.05);
+                } else { this.input.gain.setTargetAtTime(this.settings.gain, audioCtx.currentTime, 0.05); }
+            }
+            drawADSR() {
+                const cvs = document.getElementById('adsrCanvas'); const ctx = cvs.getContext('2d');
+                ctx.clearRect(0,0,cvs.width,cvs.height);
+                const w = cvs.width, h = cvs.height;
+                const { atk, dec, sus, rel } = this.settings;
+                const total = atk + dec + rel + 1.0; 
+                const xAtk = (atk / total) * w; const xDec = ((atk+dec) / total) * w; const xSus = ((atk+dec+0.5) / total) * w; const xRel = ((atk+dec+0.5+rel) / total) * w; const ySus = h - (sus * h);
+                ctx.strokeStyle = '#00f3ff'; ctx.lineWidth = 2; ctx.beginPath();
+                ctx.moveTo(0, h); ctx.lineTo(xAtk, 0); ctx.lineTo(xDec, ySus); ctx.lineTo(xSus, ySus); ctx.lineTo(xRel, h);
+                ctx.stroke();
+            }
+            bindControls() {
+                document.getElementById('synthSource').addEventListener('change', e => this.settings.source = e.target.value);
+                document.getElementById('synthMode').addEventListener('change', e => this.settings.mode = e.target.value);
+                document.getElementById('synthSidechain').addEventListener('change', e => this.settings.scSource = e.target.value);
+                document.getElementById('lfoTarget').addEventListener('change', e => this.settings.lfoTarget = e.target.value);
+                document.querySelectorAll('.knob-container[data-target="synth"]').forEach(el => {
+                    const val = parseFloat(el.dataset.val), min = parseFloat(el.dataset.min), max = parseFloat(el.dataset.max);
+                    el.innerHTML = `<div class="knob-text">${val.toFixed(1)}</div><svg class="knob-svg" viewBox="0 0 50 50"><circle class="knob-circle" cx="25" cy="25" r="20" /><circle class="knob-value" cx="25" cy="25" r="20" stroke-dasharray="125" stroke-dashoffset="${125 - (125*((val-min)/(max-min)))}" /></svg>`;
+                    this.settings[el.dataset.param] = val;
+                    let startY;
+                    el.addEventListener('mousedown', e => {
+                        startY = e.clientY;
+                        const onMove = ev => {
+                            const delta = startY - ev.clientY;
+                            let v = this.settings[el.dataset.param] + (delta*(max-min)*0.002);
+                            v = Math.max(min, Math.min(max, v));
+                            this.settings[el.dataset.param] = v;
+                            el.querySelector('.knob-text').innerText = v.toFixed(1);
+                            el.querySelector('.knob-value').style.strokeDashoffset = 125 - (125*((v-min)/(max-min)));
+                            this.updateParams(); this.drawADSR();
+                        };
+                        const onUp = () => { window.removeEventListener('mousemove', onMove); window.removeEventListener('mouseup', onUp); };
+                        window.addEventListener('mousemove', onMove); window.addEventListener('mouseup', onUp);
+                    });
+                });
+            }
+            bindKeys() {
+                const keys = { 'z': 261.63, 's': 277.18, 'x': 293.66, 'd': 311.13, 'c': 329.63, 'v': 349.23, 'g': 369.99, 'b': 392.00, 'h': 415.30, 'n': 440.00, 'j': 466.16, 'm': 493.88 };
+                window.addEventListener('keydown', e => { if(keys[e.key.toLowerCase()] && !e.repeat) this.handleInputDown(e.key.toLowerCase(), keys[e.key.toLowerCase()]); });
+                window.addEventListener('keyup', e => { if(keys[e.key.toLowerCase()]) this.handleInputUp(e.key.toLowerCase()); });
+                document.querySelectorAll('.white-key, .black-key').forEach(el => {
+                    const k = el.dataset.key;
+                    el.addEventListener('mousedown', () => this.handleInputDown(k, keys[k]));
+                    el.addEventListener('mouseup', () => this.handleInputUp(k));
+                    el.addEventListener('mouseleave', () => this.handleInputUp(k));
+                });
+            }
+        }
+
+        class TrackController {
+            constructor(data) {
+                this.name = data.name; this.url = data.url; this.id = `track-${data.name}`;
+                this.container = document.getElementById('tracksArea');
+                this.gainNode = audioCtx.createGain(); this.pannerNode = audioCtx.createStereoPanner();
+                this.muteNode = audioCtx.createGain(); this.duckingNode = audioCtx.createGain();
+                this.scAnalyser = audioCtx.createAnalyser(); this.scAnalyser.fftSize = 256;
+                this.scData = new Uint8Array(this.scAnalyser.frequencyBinCount);
+                this.fxNodes = { lpf: audioCtx.createBiquadFilter(), hpf: audioCtx.createBiquadFilter(), reverb: audioCtx.createConvolver(), revGain: audioCtx.createGain(), delay: audioCtx.createDelay(1.0), delGain: audioCtx.createGain(), delFeedback: audioCtx.createGain(), compressor: audioCtx.createDynamicsCompressor() };
+                this.fxNodes.lpf.type = 'lowpass'; this.fxNodes.lpf.frequency.value = 20000;
+                this.fxNodes.hpf.type = 'highpass'; this.fxNodes.hpf.frequency.value = 0;
+                this.fxNodes.reverb.buffer = createImpulse(audioCtx); this.fxNodes.revGain.gain.value = 0;
+                this.fxNodes.delGain.gain.value = 0; this.fxNodes.delFeedback.gain.value = 0.3;
+                this.fxNodes.compressor.threshold.value = -24; this.fxNodes.compressor.ratio.value = 12;
+                this.settings = { gain: 1, pan: 0, pitch: 1, lpf: 20000, hpf: 0, reverb: 0, delay: 0, delayTime: 0.3, thresh: -24, ratio: 12 };
+                this.layers = []; this.editMode = false; this.selectedSteps = new Set(); this.isMuted = false; this.isSoloed = false; this.isLooping = false; this.sidechainSource = null; this.lastHoveredStep = -1;
+                this.audioBuffer = null; // IMPORTANT: Store buffer for sequencer
+                this.activeLayerId = null; // Track current active layer
+                this.buildUI(); this.initWaveSurfer(); this.setupRouting(); this.createMeter();
+            }
+            setupRouting() {
+                this.fxNodes.lpf.connect(this.fxNodes.hpf); this.fxNodes.hpf.connect(this.fxNodes.compressor); 
+                this.fxNodes.hpf.connect(this.fxNodes.reverb); this.fxNodes.reverb.connect(this.fxNodes.revGain); this.fxNodes.revGain.connect(this.duckingNode); 
+                this.fxNodes.hpf.connect(this.fxNodes.delay); this.fxNodes.delay.connect(this.fxNodes.delFeedback); this.fxNodes.delFeedback.connect(this.fxNodes.delay); this.fxNodes.delay.connect(this.fxNodes.delGain); this.fxNodes.delGain.connect(this.duckingNode);
+                this.fxNodes.compressor.connect(this.duckingNode); this.duckingNode.connect(this.pannerNode); this.pannerNode.connect(this.muteNode); this.muteNode.connect(this.gainNode); this.gainNode.connect(masterGain);
+            }
+            buildUI() {
+                const el = document.createElement('div'); el.className = 'track-panel'; el.id = `panel-${this.name}`; 
+                el.innerHTML = `<div class="track-header"><div style="display:flex;align-items:center;gap:10px;"><button class="add-layer-btn" onclick="tracks['${this.name}'].addLayer()">+</button><span class="stem-title">${this.name.toUpperCase()}</span></div><div class="controls-row"><button class="ctrl-btn" id="btn-play-${this.id}">▶</button><button class="ctrl-btn" id="btn-loop-${this.id}">LOOP</button><button class="ctrl-btn" id="btn-mute-${this.id}">M</button><button class="ctrl-btn" id="btn-solo-${this.id}">S</button></div></div><div id="wave-${this.id}" class="waveform-container"><div id="loop-time-${this.id}" class="loop-timer">LOOP: 0.00s</div></div><div class="fx-rack">${this.knobHTML('GAIN', 'gain', 0, 2, 1)}${this.knobHTML('PAN', 'pan', -1, 1, 0)}${this.knobHTML('PITCH', 'pitch', 0.5, 1.5, 1)}${this.knobHTML('LPF', 'lpf', 100, 20000, 20000)}${this.knobHTML('HPF', 'hpf', 0, 5000, 0)}${this.knobHTML('VERB', 'reverb', 0, 1, 0)}${this.knobHTML('DLY', 'delay', 0, 1, 0)}${this.knobHTML('TIME', 'delayTime', 0, 1, 0.3)}<div style="width:1px; background:#444; margin:0 5px;"></div><div class="fx-module"><div class="fx-label" style="color:var(--neon-green)">THRESH</div>${this.knobSVG('thresh', -60, 0, -24)}</div><div class="fx-module"><div class="fx-label" style="color:var(--neon-green)">RATIO</div>${this.knobSVG('ratio', 1, 20, 12)}</div><div class="fx-module"><div class="fx-label" style="color:var(--neon-green)">SC SOURCE</div><select id="sc-select-${this.id}" class="sc-select"><option value="">NONE</option></select></div></div><div class="seq-wrapper"><div class="seq-info"><span style="font-size:0.7rem; color:gray; font-family:'Orbitron'">${this.name.toUpperCase()} SEQ STACK</span><div id="seq-time-${this.id}" class="info-display">TOTAL: 8.00s</div></div><div class="sequencer-stack" id="stack-${this.id}"></div><button class="edit-mode-btn" id="edit-${this.id}">TOGGLE EDIT / REC MODE</button></div>`;
+                this.container.appendChild(el);
+                el.querySelector(`#btn-play-${this.id}`).onclick = () => this.togglePlay();
+                el.querySelector(`#btn-loop-${this.id}`).onclick = () => this.toggleLoop();
+                el.querySelector(`#btn-mute-${this.id}`).onclick = () => this.toggleMute();
+                el.querySelector(`#btn-solo-${this.id}`).onclick = () => this.toggleSolo();
+                el.querySelector(`#edit-${this.id}`).onclick = () => this.toggleEditMode();
+                el.querySelector(`#sc-select-${this.id}`).addEventListener('change', (e) => { this.sidechainSource = e.target.value || null; });
+                this.bindKnobs(el);
+            }
+            addLayer() {
+                if(!this.ws) return; const layerId = this.layers.length; const d = this.ws.getDuration();
+                const color = this.isLooping ? 'rgba(255, 0, 0, 0.5)' : `rgba(${Math.random()*255}, ${Math.random()*255}, 255, 0.4)`;
+                const region = this.wsRegions.addRegion({ start: d*0.1 + (layerId*0.5), end: d*0.3 + (layerId*0.5), drag: true, resize: true, color: color });
+                // NEW: Each layer has its own Knob Settings Storage
+                this.layers.push({ 
+                    id: layerId, region: region, 
+                    steps: new Array(16).fill(null).map(() => ({ active: false, params: null })),
+                    settings: { ...this.settings } // Independent Settings for this Layer
+                });
+                const stack = document.getElementById(`stack-${this.id}`); const row = document.createElement('div'); row.className = 'layer-row'; row.innerHTML = `<div class="layer-info" style="color:${color}">L ${layerId+1}</div><div class="seq-row" id="seq-${this.id}-${layerId}"></div>`; stack.appendChild(row);
+                this.renderLayerSequencer(layerId);
+            }
+            renderLayerSequencer(layerIdx) {
+                const container = document.getElementById(`seq-${this.id}-${layerIdx}`); const layer = this.layers[layerIdx]; container.innerHTML = '';
+                layer.steps.forEach((step, stepIdx) => {
+                    const d = document.createElement('div'); d.className = `step ${step.active ? 'filled' : ''} ${this.selectedSteps.has(`${layerIdx}-${stepIdx}`) ? 'selected-edit' : ''}`; d.id = `step-${this.name}-${layerIdx}-${stepIdx}`;
+                    d.onmouseenter = () => this.handleStepHover(layerIdx, stepIdx); d.onmouseleave = () => this.clearStepHover();
+                    d.onclick = () => {
+                        const key = `${layerIdx}-${stepIdx}`;
+                        if(this.editMode) { 
+                            if(this.selectedSteps.has(key)) this.selectedSteps.delete(key); else this.selectedSteps.add(key); 
+                            // When selecting a layer step, load THAT layer's knob settings to the UI
+                            if(this.selectedSteps.has(key)) this.loadKnobsFromLayer(layerIdx);
+                            this.renderLayerSequencer(layerIdx); 
+                        }
+                        else { step.active = !step.active; if(step.active) this.saveKnobsToStep(layerIdx, stepIdx); this.renderLayerSequencer(layerIdx); }
+                    }; container.appendChild(d);
+                });
+            }
+            // NEW: Load knobs when clicking a layer (visual update only)
+            loadKnobsFromLayer(layerIdx) {
+                const layer = this.layers[layerIdx];
+                // Update internal settings state to match layer
+                this.settings = { ...layer.settings };
+                // Update UI knobs
+                const panel = document.getElementById(`panel-${this.name}`);
+                panel.querySelectorAll('.knob-container').forEach(el => {
+                    const param = el.dataset.param;
+                    const val = this.settings[param];
+                    // Redraw knob SVG logic repeated here for update
+                    const min = parseFloat(el.dataset.min); const max = parseFloat(el.dataset.max);
+                    el.dataset.val = val; 
+                    el.querySelector('.knob-text').innerText = val.toFixed(1);
+                    const pct = (val-min)/(max-min);
+                    el.querySelector('.knob-value').style.strokeDashoffset = 125 - (125*pct);
+                });
+            }
+            saveKnobsToStep(layerIdx, stepIdx) {
+                const layer = this.layers.find(l => l.id === layerIdx);
+                // SAVE ALL KNOB VALUES from current state
+                if(layer) layer.steps[stepIdx].params = { ...this.settings };
+            }
+            knobHTML(label, param, min, max, val) { return `<div class="fx-module"><div class="fx-label">${label}</div>${this.knobSVG(param, min, max, val)}</div>`; }
+            knobSVG(param, min, max, val) { return `<div class="knob-container" data-param="${param}" data-min="${min}" data-max="${max}" data-val="${val}"><div class="knob-text">${val.toFixed(1)}</div><svg class="knob-svg" viewBox="0 0 50 50"><circle class="knob-circle" cx="25" cy="25" r="20" /><circle class="knob-value" cx="25" cy="25" r="20" stroke-dasharray="125" stroke-dashoffset="${125 - (125*((val-min)/(max-min)))}" /></svg></div>`; }
+            updateDropdowns() {
+                const sel = document.getElementById(`sc-select-${this.id}`); const synthSel = document.getElementById('synthSource'); const synthSide = document.getElementById('synthSidechain');
+                sel.innerHTML = '<option value="">NONE</option>'; Object.keys(tracks).forEach(tName => { if (tName !== this.name) { const opt = document.createElement('option'); opt.value = tName; opt.innerText = tName.toUpperCase(); sel.appendChild(opt); } });
+                if(this.name === Object.keys(tracks)[0]) {
+                    synthSel.innerHTML = '<option value="sine">SINE</option><option value="square">SQUARE</option><option value="sawtooth">SAW</option><option value="triangle">TRI</option>';
+                    Object.keys(tracks).forEach(t => { const opt = document.createElement('option'); opt.value = t; opt.innerText = t.toUpperCase(); synthSel.appendChild(opt); });
+                    synthSide.innerHTML = '<option value="">NONE</option>';
+                    Object.keys(tracks).forEach(t => { const opt = document.createElement('option'); opt.value = t; opt.innerText = t.toUpperCase(); synthSide.appendChild(opt); });
+                }
+            }
+            handleStepHover(layerIdx, stepIdx) {
+                this.clearStepHover();
+                const layer = this.layers.find(l => l.id === layerIdx);
+                if(!layer || !layer.region) return;
+                const loopDuration = layer.region.end - layer.region.start; const pitch = this.settings.pitch || 1; const effectiveDuration = loopDuration / pitch; const stepTime = 15 / bpm; const stepsCovered = Math.ceil(effectiveDuration / stepTime);
+                for(let i = 0; i < stepsCovered; i++) { const targetStep = stepIdx + i; if(targetStep < 16) { const el = document.getElementById(`step-${this.name}-${layerIdx}-${targetStep}`); if(el) el.classList.add('preview-span'); } }
+                const timerEl = document.createElement('div'); timerEl.className = 'loop-timer'; timerEl.innerText = `LOOP: ${loopDuration.toFixed(2)}s`; timerEl.style.display = 'block'; const total = this.ws.getDuration(); const pct = (layer.region.start / total) * 100; timerEl.style.left = `${pct}%`; timerEl.id = `temp-hover-${this.id}`; document.getElementById(`wave-${this.id}`).appendChild(timerEl);
+            }
+            clearStepHover() { 
+                const panel = document.getElementById(`panel-${this.name}`);
+                if(panel) { panel.querySelectorAll('.preview-span').forEach(el => el.classList.remove('preview-span')); const temp = document.getElementById(`temp-hover-${this.id}`); if(temp) temp.remove(); }
+            }
+            // --- FIX: LOAD BUFFER EXPLICITLY ---
+            loadBuffer() {
+                fetch(this.url).then(r=>r.arrayBuffer()).then(b => audioCtx.decodeAudioData(b)).then(decoded => {
+                    this.audioBuffer = decoded;
+                });
+            }
+            initWaveSurfer() {
+                this.ws = WaveSurfer.create({ container: `#wave-${this.id}`, waveColor: '#00f3ff', progressColor: '#ff00ff', cursorColor: 'white', barWidth: 2, height: 80, backend: 'MediaElement', normalize: true });
+                this.ws.load(this.url); 
+                this.loadBuffer();
+                this.wsRegions = this.ws.registerPlugin(WaveSurfer.Regions.create());
+                this.ws.on('ready', () => {
+                    const media = this.ws.getMediaElement(); media.preservesPitch = false;
+                    this.sourceNode = audioCtx.createMediaElementSource(media); this.sourceNode.connect(this.scAnalyser); this.sourceNode.connect(this.fxNodes.lpf);
+                    this.addLayer(); createSidebarButton(this.name);
+                });
+                
+                // LOOP REPAIR: Force re-seek on region exit
+                this.wsRegions.on('region-clicked', (reg, e) => {
+                     e.stopPropagation();
+                     // NEW: Clicking a region sets it as Active Loop Layer
+                     this.activeRegion = reg;
+                     // Find which layer owns this region
+                     const layer = this.layers.find(l => l.region === reg);
+                     if(layer) {
+                         // Load this layer's knob settings to the UI and Audio Engine
+                         this.loadKnobsFromLayer(layer.id);
+                         this.activeLayerId = layer.id; // Track which layer is "Live"
+                         // Force Audio Params update immediately
+                         this.updateAudioParams();
+                     }
+
+                     if(this.isLooping) reg.play(); // Force Jump if looping
+                     else this.ws.setTime(reg.start); 
+                });
+
+                this.wsRegions.on('region-out', (reg) => {
+                    if (this.isLooping && this.activeRegion === reg) {
+                        // FIX: Only loop if this region is the one we want active
+                         setTimeout(() => reg.play(), 0);
+                    }
+                });
+                this.wsRegions.on('region-updated', (reg) => {
+                    if(this.isLooping && reg.color !== 'rgba(255, 0, 0, 0.5)') reg.setOptions({ color: 'rgba(255, 0, 0, 0.5)' });
+                });
+            }
+            updateSeqDisplay() { const totalTime = (60 / bpm) * 4; const el = document.getElementById(`seq-time-${this.id}`); if(el) el.innerText = `TOTAL: ${totalTime.toFixed(2)}s`; }
+            bindKnobs(panel) {
+                panel.querySelectorAll('.knob-container').forEach(el => {
+                    let startY;
+                    el.addEventListener('mousedown', (e) => {
+                        startY = e.clientY;
+                        const onMove = (ev) => {
+                            const delta = startY - ev.clientY; const min = parseFloat(el.dataset.min); const max = parseFloat(el.dataset.max);
+                            let val = parseFloat(el.dataset.val) + (delta * (max-min) * 0.002); val = Math.max(min, Math.min(max, val));
+                            el.dataset.val = val; el.querySelector('.knob-text').innerText = val.toFixed(1);
+                            const pct = (val-min)/(max-min); el.querySelector('.knob-value').style.strokeDashoffset = 125 - (125*pct);
+                            this.settings[el.dataset.param] = val; 
+                            
+                            // NEW: Update Active Layer Settings Storage
+                            if (this.activeLayerId !== undefined) {
+                                const layer = this.layers.find(l => l.id === this.activeLayerId);
+                                if (layer) layer.settings[el.dataset.param] = val;
+                            }
+                            
+                            this.updateAudioParams();
+                            
+                            if(this.editMode && this.selectedSteps.size > 0) {
+                                this.selectedSteps.forEach(key => {
+                                    const [lIdx, sIdx] = key.split('-').map(Number);
+                                    const layer = this.layers.find(l => l.id === lIdx);
+                                    if(layer) {
+                                        layer.steps[sIdx].active = true;
+                                        this.saveKnobsToStep(lIdx, sIdx);
+                                        this.renderLayerSequencer(lIdx);
+                                    }
+                                });
+                            }
+                        };
+                        const onUp = () => { window.removeEventListener('mousemove', onMove); window.removeEventListener('mouseup', onUp); };
+                        window.addEventListener('mousemove', onMove); window.addEventListener('mouseup', onUp);
+                    });
+                });
+            }
+            updateAudioParams() {
+                const s = this.settings; this.gainNode.gain.value = s.gain; this.pannerNode.pan.value = s.pan; try { this.ws.setPlaybackRate(s.pitch); } catch(e){}
+                this.fxNodes.lpf.frequency.value = s.lpf; this.fxNodes.hpf.frequency.value = s.hpf; this.fxNodes.revGain.gain.value = s.reverb; this.fxNodes.delGain.gain.value = s.delay;
+                this.fxNodes.delay.delayTime.value = s.delayTime; this.fxNodes.compressor.threshold.value = s.thresh; this.fxNodes.compressor.ratio.value = s.ratio;
+            }
+            togglePlay() { if(this.ws.isPlaying()) { this.ws.pause(); document.getElementById(`btn-play-${this.id}`).classList.remove('active-play'); } else { this.ws.play(); document.getElementById(`btn-play-${this.id}`).classList.add('active-play'); } }
+            toggleLoop() { 
+                if(!this.ws.isPlaying()) return; // ONLY TOGGLE IF PLAYING
+                this.isLooping = !this.isLooping; 
+                document.getElementById(`btn-loop-${this.id}`).classList.toggle('active-loop', this.isLooping); 
+                
+                // Color Logic - RED for Loop
+                this.layers.forEach(l => {
+                    l.region.setOptions({ color: this.isLooping ? 'rgba(255, 0, 0, 0.5)' : 'rgba(0, 243, 255, 0.1)' });
+                });
+                
+                const disp = document.getElementById(`loop-time-${this.id}`); disp.style.display = this.isLooping ? 'block' : 'none'; 
+                
+                if (this.isLooping) {
+                     if(this.layers.length > 0) {
+                         // Default to first layer if none active, or use current
+                         if (!this.activeRegion) { this.activeRegion = this.layers[0].region; this.activeLayerId = 0; }
+                         this.activeRegion.play();
+                     }
+                } else {
+                     // Just stop loop flag
+                }
+            }
+            toggleMute() { this.isMuted = !this.isMuted; this.updateMuteState(); document.getElementById(`btn-mute-${this.id}`).classList.toggle('active-mute', this.isMuted); }
+            toggleSolo() { this.isSoloed = !this.isSoloed; if(this.isSoloed) soloedTracks.add(this.name); else soloedTracks.delete(this.name); Object.values(tracks).forEach(t => t.updateMuteState()); document.getElementById(`btn-solo-${this.id}`).classList.toggle('active-solo', this.isSoloed); }
+            updateMuteState() { if (this.isMuted) this.muteNode.gain.value = 0; else if (soloedTracks.size > 0 && !this.isSoloed) this.muteNode.gain.value = 0; else this.muteNode.gain.value = 1; }
+            toggleEditMode() { this.editMode = !this.editMode; document.getElementById(`edit-${this.id}`).classList.toggle('active', this.editMode); if(!this.editMode) { this.selectedSteps.clear(); this.layers.forEach((l) => this.renderLayerSequencer(l.id)); } }
+            
+            // --- TRANSIENT VOICE ARCHITECTURE (FIXES CUTOFF & SEQUENCER BUG) ---
+            playSequencerStep(params, region) {
+                // Use explicit buffer, fallback to null safe
+                const buffer = this.audioBuffer; 
+                if(!buffer) return;
+                
+                // 1. Create Independent Source
+                const src = audioCtx.createBufferSource(); 
+                src.buffer = buffer; 
+                src.playbackRate.value = params.pitch;
+
+                // 2. Create Independent FX Chain (No shared nodes!)
+                const g = audioCtx.createGain(); g.gain.value = params.gain; 
+                const p = audioCtx.createStereoPanner(); p.pan.value = params.pan;
+                const lpf = audioCtx.createBiquadFilter(); lpf.frequency.value = params.lpf; 
+                const hpf = audioCtx.createBiquadFilter(); hpf.type='highpass'; hpf.frequency.value = params.hpf;
+                
+                // Reverb/Delay Sends - Route to TRACK'S FX to save CPU but via transient gains
+                const revSend = audioCtx.createGain(); revSend.gain.value = params.reverb;
+                const delSend = audioCtx.createGain(); delSend.gain.value = params.delay; 
+
+                // Compressor (Optional per step, usually heavy, let's use track comp)
+                // Route: Src -> LPF -> HPF -> (Sends) -> Panner -> Gain -> MuteNode
+                
+                src.connect(lpf); lpf.connect(hpf); hpf.connect(p); // Skip track compressor for transient steps to avoid glitch
+                
+                // FX Sends
+                hpf.connect(revSend); revSend.connect(this.fxNodes.revGain); 
+                hpf.connect(delSend); delSend.connect(this.fxNodes.delGain);
+
+                p.connect(g); g.connect(this.muteNode);
+                
+                // 4. Play
+                src.start(audioCtx.currentTime, region.start, region.end - region.start);
+                
+                // 5. Cleanup
+                src.onended = () => {
+                    // Slight delay to allow reverb tail
+                    setTimeout(() => {
+                        src.disconnect(); g.disconnect(); revSend.disconnect(); delSend.disconnect();
+                    }, 2000);
+                };
+            }
+            createMeter() {
+                const div = document.createElement('div'); div.className = 'meter-col'; div.innerHTML = `<div class="meter-val" id="meter-${this.name}"></div>`; document.getElementById('meterContainer').appendChild(div);
+                const an = audioCtx.createAnalyser(); an.fftSize=32; this.muteNode.connect(an); const d = new Uint8Array(an.frequencyBinCount);
+                const draw = () => { requestAnimationFrame(draw); an.getByteFrequencyData(d); const avg = d.reduce((a,b)=>a+b)/d.length; document.getElementById(`meter-${this.name}`).style.height = (avg/2.5) + '%'; }; draw();
+            }
+        }
+
+        window.handleUpload = function() {
+            const file = document.getElementById('fileInput').files[0]; if(!file) return;
+            const pWrap = document.getElementById('progressWrapper'); const pBar = document.getElementById('progressBar');
+            pWrap.style.display = 'flex'; let w = 0; const intv = setInterval(() => { if(w<90) { w+=1; pBar.style.width = w+'%'; } }, 200);
+            document.getElementById('statusText').innerText = "SEPARATING...";
+            const fd = new FormData(); fd.append('file', file);
+            ensureAudioContext();
+            document.querySelectorAll('.stem-toggle-btn').forEach(b => b.remove());
+            fetch('/upload-process', {method:'POST', body:fd}).then(r=>r.json()).then(d => {
+                clearInterval(intv); pBar.style.width = '100%';
+                if(d.error) throw new Error(d.error);
+                document.getElementById('tracksArea').innerHTML = ''; document.getElementById('meterContainer').innerHTML = ''; tracks = {};
+                d.stems.forEach(stem => { tracks[stem.name] = new TrackController(stem); });
+                Object.values(tracks).forEach(t => t.updateDropdowns()); updateBPM();
+                document.getElementById('statusText').innerText = "READY";
+                setTimeout(() => { pWrap.style.display = 'none'; }, 1000);
+            }).catch(e=>{ alert(e); clearInterval(intv); pWrap.style.display = 'none'; });
+        }
+
+        function createSidebarButton(name) {
+            const sidebar = document.getElementById('sidebar'); const btn = document.createElement('button'); btn.className = 'toggle-btn active stem-toggle-btn'; btn.innerHTML = `<div class="indicator"></div> ${name.toUpperCase()}`;
+            btn.onclick = () => togglePanel(name, btn); sidebar.appendChild(btn);
+        }
+        function togglePanel(name, btnElement) {
+            let panelId = (name === 'synth') ? 'synth-panel-wrapper' : (name === 'recorder' ? 'recorder-panel-wrapper' : `panel-${name}`); // FIX RECORDER PANEL ID
+            const panel = document.getElementById(panelId);
+            if(panel) {
+                if(panel.classList.contains('hidden-panel')) {
+                    panel.classList.remove('hidden-panel'); btnElement.classList.add('active');
+                    if(name !== 'synth' && tracks[name]) { tracks[name].isMuted = false; tracks[name].updateMuteState(); }
+                } else {
+                    panel.classList.add('hidden-panel'); btnElement.classList.remove('active');
+                    if(name !== 'synth' && tracks[name]) { tracks[name].isMuted = true; tracks[name].updateMuteState(); }
+                }
+            }
+        }
+        function toggleMasterPlay() {
+            isPlaying = !isPlaying; document.getElementById('masterPlayBtn').innerText = isPlaying ? "■ STOP" : "▶ PLAY ALL";
+            if(isPlaying) {
+                if(audioCtx.state === 'suspended') audioCtx.resume();
+                current16thStep = 0;
+                const interval = (60 / parseInt(document.getElementById('bpmInput').value)) / 4 * 1000;
+                sequencerInterval = setInterval(() => {
+                    document.querySelectorAll('.step.playing').forEach(el=>el.classList.remove('playing'));
+                    Object.values(tracks).forEach(track => {
+                        track.layers.forEach((layer) => {
+                            const stepData = layer.steps[current16thStep];
+                            const stepEl = document.getElementById(`step-${track.name}-${layer.id}-${current16thStep}`);
+                            if(stepEl) stepEl.classList.add('playing');
+                            // SAFETY CHECK WITH TRY/CATCH
+                            try {
+                                if(stepData.active && stepData.params) track.playSequencerStep(stepData.params, layer.region);
+                            } catch(e) { console.error(e); }
+                        });
+                    });
+                    current16thStep = (current16thStep + 1) % 16;
+                }, interval);
+            } else { clearInterval(sequencerInterval); document.querySelectorAll('.step.playing').forEach(el=>el.classList.remove('playing')); }
+        }
+
+        function stopAll() { 
+            isPlaying = false; 
+            clearInterval(sequencerInterval); 
+            document.getElementById('masterPlayBtn').innerText = "▶ PLAY ALL"; 
+            Object.values(tracks).forEach(t => { 
+                t.ws.pause(); 
+                if(t.isLooping) t.toggleLoop(); // Auto-turn off loop logic visual
+            }); 
+        }
+        function updateBPM() { bpm = parseInt(document.getElementById('bpmInput').value) || 120; Object.values(tracks).forEach(t => t.updateSeqDisplay()); if(isPlaying) { toggleMasterPlay(); toggleMasterPlay(); } }
+
+        function toggleMixdown() {
+            isRecording = !isRecording; const btn = document.getElementById('mixdownBtn');
+            if(isRecording) {
+                btn.classList.add('recording'); btn.innerText = "RECORDING...";
+                const dest = audioCtx.createMediaStreamDestination(); masterGain.connect(dest);
+                mediaRecorder = new MediaRecorder(dest.stream); recordedChunks = [];
+                mediaRecorder.ondataavailable = e => recordedChunks.push(e.data);
+                mediaRecorder.onstop = () => { const blob = new Blob(recordedChunks, {'type':'audio/wav; codecs=MS_PCM'}); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = 'holo_master.wav'; a.click(); };
+                mediaRecorder.start();
+                let start = Date.now(); window.recTimerInt = setInterval(() => { const t = new Date(Date.now()-start).toISOString().substr(11,8); document.getElementById('recTimer').innerText = t; }, 1000);
+            } else { btn.classList.remove('recording'); btn.innerText = "● RECORD MIXDOWN"; mediaRecorder.stop(); clearInterval(window.recTimerInt); }
+        }
+        function drawLCDVisualizer() {
+            const canvas = document.getElementById('visCanvas'); const ctx = canvas.getContext('2d');
+            const dataArray = new Uint8Array(analyser.frequencyBinCount); 
+            const numBars = 32; const barWidth = (canvas.width / numBars) - 2; const maxSegments = 16; const segHeight = (canvas.height / maxSegments) - 1;
+            const draw = () => {
+                requestAnimationFrame(draw); analyser.getByteFrequencyData(dataArray); ctx.clearRect(0, 0, canvas.width, canvas.height);
+                for(let i = 0; i < numBars; i++) {
+                    const val = dataArray[i*2]; const activeSegments = Math.floor((val / 255) * maxSegments); const x = i * (barWidth + 2);
+                    if (val > 200) { ctx.shadowBlur = 15; ctx.shadowColor = "rgba(255, 0, 0, 0.8)"; } else { ctx.shadowBlur = 0; }
+                    for(let j = 0; j < maxSegments; j++) {
+                        const y = canvas.height - ((j + 1) * (segHeight + 1));
+                        if(j < activeSegments) { if(j < 10) ctx.fillStyle = "rgba(0, 255, 65, 0.9)"; else if(j < 13) ctx.fillStyle = "rgba(255, 200, 0, 0.9)"; else ctx.fillStyle = "rgba(255, 0, 0, 0.9)"; ctx.fillRect(x, y, barWidth, segHeight); } 
+                        else { ctx.fillStyle = "rgba(50, 50, 50, 0.3)"; ctx.fillRect(x, y, barWidth, segHeight); }
+                    }
+                }
+                if(window.synth) window.synth.processSidechain();
+                Object.values(tracks).forEach(track => { if (track.sidechainSource && tracks[track.sidechainSource]) { const srcTrack = tracks[track.sidechainSource]; srcTrack.scAnalyser.getByteFrequencyData(srcTrack.scData); const avg = srcTrack.scData.reduce((a,b)=>a+b)/srcTrack.scData.length; const duck = Math.max(0, 1 - (Math.max(0, avg - 20) / 200)); track.duckingNode.gain.setTargetAtTime(duck, audioCtx.currentTime, 0.05); } });
+            }
+            draw();
+        }
+        window.onload = function() { ensureAudioContext(); togglePanel('synth', document.getElementById('btn-synth-toggle')); togglePanel('synth', document.getElementById('btn-synth-toggle')); }
+    </script>
+</body>
+</html>
